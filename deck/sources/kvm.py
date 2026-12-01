@@ -89,7 +89,11 @@ class Ddc:
                 if not self._dxva2.GetPhysicalMonitorsFromHMONITOR(hm, n, arr):
                     continue
                 opened.append((n, arr))
-                out += [(f"{info.szDevice}#{i}", pm.handle) for i, pm in enumerate(arr)]
+                # The key includes where the display sits: Windows renumbers DISPLAYn when a monitor drops out
+                # and comes back (a loose DisplayPort cable), and a stale key would send one monitor the other's codes.
+                r = info.rcMonitor
+                where = f"{r.left},{r.top},{r.right},{r.bottom}"
+                out += [(f"{info.szDevice}#{i}@{where}", pm.handle) for i, pm in enumerate(arr)]
             yield out
         finally:
             for n, arr in opened:
@@ -104,7 +108,9 @@ class Ddc:
                 if self._dxva2.CapabilitiesRequestAndCapabilitiesReply(handle, buf, n):
                     caps = buf.value.decode("ascii", "replace")
             i = caps.find("model(")
-            self._models[key] = caps[i + 6: caps.find(")", i)] if i >= 0 else ""
+            if i < 0:
+                return ""      # caps reads fail now and then: don't remember a failure, ask again next time
+            self._models[key] = caps[i + 6: caps.find(")", i)]
         return self._models[key]
 
     def models(self) -> list[str]:
@@ -122,6 +128,9 @@ class Ddc:
                 self._models.pop(key, None)   # displays may have been renumbered; re-read caps next time
 
         with self._monitors() as mons:
+            live = {key for key, _ in mons}
+            for key in [k for k in self._models if k not in live]:
+                del self._models[key]          # that display is gone or moved
             workers = []
             for key, handle in mons:
                 model = want.get(self._model(key, handle).lower())
