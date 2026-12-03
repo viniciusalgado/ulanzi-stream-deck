@@ -49,3 +49,21 @@ def test_unknown_playback_state_is_not_taken_for_paused():
     m = media(polls=[UNKNOWN], clicked=False)    # toggling here could pause music that is playing
     m.play_playlist(URI)
     assert m.toggles == 0
+
+
+def test_a_media_session_call_that_never_answers_is_abandoned(monkeypatch):
+    """A WinRT call that never completes must not hold the lock forever (it froze now-playing and play / pause)."""
+    import asyncio
+
+    from deck.sources import media as media_mod
+    m = Media([], timeout=0.05)
+
+    async def never():
+        await asyncio.Event().wait()
+    m._session = never
+    keys = []
+    monkeypatch.setattr(media_mod.winutil, "media_key", keys.append)
+    assert m.poll() == MediaState()
+    m.toggle()
+    assert keys == ["media_play_pause"]
+    assert m.poll() == MediaState()          # the lock was released: a later call doesn't hang

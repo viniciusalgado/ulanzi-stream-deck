@@ -33,7 +33,8 @@ from ..paths import CACHE_DIR
 log = logging.getLogger(__name__)
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PLAYING = 4  # GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING
-RETRY_S = 3600.0   # a playlist Spotify couldn't describe (deleted, private, offline) is asked about again after this
+WINRT_TIMEOUT_S = 3.0  # a media-session call (poll, play / pause) that takes longer is abandoned
+RETRY_S = 3600.0  # a playlist Spotify couldn't describe (deleted, private, offline) is asked about again after this
 
 
 @dataclass(frozen=True)
@@ -55,8 +56,9 @@ class Playlist:
 
 class Media:
     def __init__(self, playlists: list[str], spotify=None, played=None, *, start_playlist=None, launcher=None,
-                 sleep=time.sleep):
+                 sleep=time.sleep, timeout: float = WINRT_TIMEOUT_S):
         self.playlists = playlists
+        self._timeout = timeout
         self.spotify = spotify
         self.played = played
         self._start_playlist = start_playlist
@@ -73,10 +75,19 @@ class Media:
 
     # ----- now playing -----
 
+    def _call(self, coro):
+        """Run one WinRT conversation on our loop, given up after WINRT_TIMEOUT_S. A WinRT call that never answers
+        (seen when Spotify changed or closed its session mid-call) otherwise holds the lock forever: now-playing
+        freezes and every play / pause press queues behind it."""
+        with self._lock:
+            return self._loop.run_until_complete(asyncio.wait_for(coro, self._timeout))
+
     def poll(self) -> MediaState:
         try:
-            with self._lock:
-                return self._loop.run_until_complete(self._poll())
+            return self._call(self._poll())
+        except TimeoutError:
+            log.info("media poll: Windows' media session didn't answer within %.0f s", self._timeout)
+            return MediaState()
         except Exception as e:
             log.debug("media poll failed: %s", e)
             return MediaState()
@@ -123,9 +134,11 @@ class Media:
             s = await self._session()
             return bool(s) and await getattr(s, method)()
         try:
-            with self._lock:
-                if self._loop.run_until_complete(go()):
-                    return
+            if self._call(go()):
+                return
+        except TimeoutError:
+            log.info("%s: Windows' media session didn't answer within %.0f s; sending the media key",
+                     method, self._timeout)
         except Exception as e:
             log.debug("%s failed: %s", method, e)
         winutil.media_key(fallback_key)   # no session yet (e.g. Spotify just opened): the media key still works
