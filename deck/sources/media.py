@@ -2,10 +2,10 @@
 
 Interface:
     media = Media(playlists=["spotify:playlist:..."], spotify=SpotifyApi.load() or None,
-                  played=PlayedPlaylists() or None)   # optional: start_playlist= (spotify_ui's), launcher=, sleep=
+                  played=PlayedPlaylists() or None)   # optional, for tests: cli= (a SpotifyCli), launcher=
     state = media.poll()                 # MediaState from Windows' media session (title, artist, cover, playing)
     media.toggle() / next() / prev()
-    media.play_playlist(uri)             # starts it via the Spotify Web API if logged in, else opens it in Spotify
+    media.play_playlist(uri)             # starts it with Spotify's own command-line tool (see spotify_cli)
     media.playlist(uri) -> Playlist      # title + cover, from Spotify's public oEmbed, cached on disk
     media.shelf() -> (Playlist, ...)     # with `played`: what you've played, newest first, then `playlists`;
                                          # else just `playlists`
@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from .. import winutil
 from ..paths import CACHE_DIR
+from .spotify_cli import SpotifyCli
 
 log = logging.getLogger(__name__)
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -55,15 +56,14 @@ class Playlist:
 
 
 class Media:
-    def __init__(self, playlists: list[str], spotify=None, played=None, *, start_playlist=None, launcher=None,
-                 sleep=time.sleep, timeout: float = WINRT_TIMEOUT_S):
+    def __init__(self, playlists: list[str], spotify=None, played=None, *, cli=None, launcher=None,
+                 timeout: float = WINRT_TIMEOUT_S):
         self.playlists = playlists
         self._timeout = timeout
         self.spotify = spotify
         self.played = played
-        self._start_playlist = start_playlist
+        self.cli = cli or SpotifyCli()
         self._launch = launcher or winutil.launch
-        self._sleep = sleep
         self._art_key = None
         self._art = None
         self._loop = asyncio.new_event_loop()
@@ -155,37 +155,26 @@ class Media:
     # ----- playlists -----
 
     def play_playlist(self, uri: str) -> None:
-        if self.spotify is not None:
-            try:
-                self.spotify.play_context(uri)
-                return
-            except Exception as e:
-                log.warning("Spotify Web API play failed (%s); opening the playlist instead", e)
-        # Without the Web API: open the playlist and press its Play button on screen (see spotify_ui).
-        cover = self.playlist(uri).cover
-        if cover is None:
-            # The cover is how spotify_ui knows the page switched to this playlist; clicking without it can press
-            # Play on the previous page. Open it and let the user press Play.
+        """Start a playlist; raises if it didn't start. Spotify's own command-line tool does it (spotify_cli). Where
+        the app doesn't have the tool: the Web API if logged in, else this only opens the playlist."""
+        if self.cli.installed:
+            self.cli.play(uri)
+        elif not self._play_with_web_api(uri):
             self._launch(uri)
-            raise RuntimeError("opened the playlist, but couldn't check its page (no cover): press Play in Spotify")
-        start = self._start_playlist
-        if start is None:
-            from .spotify_ui import start_playlist as start
-        before = self.poll()         # available=False: Windows couldn't say what was playing (unknown, not paused)
-        if not start(uri, cover):
-            if before.available and not before.playing:
-                self.toggle()        # its page showed Pause but playback is paused: resume
-            return
-        for _ in range(16):          # confirm it really started
-            self._sleep(0.25)
-            now = self.poll()
-            if now.playing and (not before.playing or (now.title, now.artist) != (before.title, before.artist)):
-                return
-        raise RuntimeError("pressed Play, but Spotify didn't start the playlist")
+            raise RuntimeError("opened the playlist, but this Spotify can't be told to play it (no spotify_cli.exe; "
+                               "update the Spotify app): press Play there")
+        if self.played is not None:
+            self.played.started(uri)      # first on the shelf right away
 
-    @property
-    def can_start_playlists(self) -> bool:
-        return True   # via the Web API when logged in, else by pressing Play in the Spotify window
+    def _play_with_web_api(self, uri: str) -> bool:
+        if self.spotify is None:
+            return False
+        try:
+            self.spotify.play_context(uri)
+            return True
+        except Exception as e:
+            log.warning("Spotify Web API play failed (%s); opening the playlist instead", e)
+            return False
 
     def shelf(self, budget: float = 8.0) -> tuple[Playlist, ...]:
         """The playlists keys can offer. With `played`: every one you've played in Spotify, newest first, then the

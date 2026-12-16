@@ -15,7 +15,7 @@ Layout and tools:
     .venv\Scripts\python -m deck headphones [reclaim|reset]   headphone state, or bring them back to this PC
     .venv\Scripts\python -m deck switch pc|laptop move monitors + USB switch from the command line
     .venv\Scripts\python -m deck monitors         DDC/CI models this PC can see
-    .venv\Scripts\python -m deck spotify-login ID let playlist keys start playback (see deck/sources/spotify.py)
+    .venv\Scripts\python -m deck spotify-login ID only for a Spotify app without spotify_cli.exe (see deck/sources/spotify.py)
 Started by the deployed copy (deckd.py), not by hand: service, agent, console-helper.
 """
 from __future__ import annotations

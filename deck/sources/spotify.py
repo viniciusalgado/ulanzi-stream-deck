@@ -1,6 +1,7 @@
-"""Optional Spotify Web API access, only so playlist keys can *start* a playlist (needs Spotify Premium).
+"""Optional Spotify Web API access, to start playlists where the Spotify app has no `spotify_cli.exe` (needs Premium).
 
-Without it the playlist keys open the playlist in the Spotify app and you press play there.
+With that tool (the Store app has it; see spotify_cli) none of this is used. Without either, the playlist keys only
+open the playlist and you press play there.
 
 One-time setup:
   1. https://developer.spotify.com/dashboard -> Create app, Redirect URI  http://127.0.0.1:8765/callback ,

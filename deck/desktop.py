@@ -88,7 +88,7 @@ class Desktop:
             sources.add("t3", self.t3.poll, every=2.0, initial=initial["t3"])
         if self.media is not None:
             sources.add("media", self.media.poll, every=1.0, initial=initial["media"])
-            sources.add("playlists", self.media.shelf, every=30.0, initial=initial["playlists"])
+            sources.add("playlists", self.media.shelf, every=10.0, initial=initial["playlists"])
         if self.headphones is not None:
             sources.add("headphones", self.headphones.poll, every=3.0, initial=initial["headphones"])
         sources.add("desktop", self._presence, every=2.0, initial="here")
@@ -139,6 +139,7 @@ class Desktop:
     @requires("input")
     def play_playlist(self, uri: str) -> None:
         self.media.play_playlist(uri)
+        self._refresh("playlists")           # it's the latest played now: reorder the keys
 
     @requires("session")
     def media_toggle(self) -> None:

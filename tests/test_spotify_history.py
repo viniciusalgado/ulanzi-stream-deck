@@ -1,6 +1,9 @@
 """Played playlists: Spotify's own files (built here as protobuf bytes), the kept record, the shelf, and the keys."""
 from types import SimpleNamespace as NS
 
+import pytest
+
+from deck.desktop import Desktop
 from deck.keys import Do, Go, Snapshot, View
 from deck.plugins import Setup, media as media_plugin
 from deck.sources.media import Media, Playlist
@@ -62,6 +65,42 @@ def test_lists_newest_first_and_keeps_what_spotify_forgets(tmp_path):
     (user / "frecency.pb").unlink()
     again = PlayedPlaylists([user], store)                                # a fresh start reads the kept record
     assert again.recent() == [B, A, C]
+
+
+def test_a_playlist_the_deck_started_is_the_newest_before_spotify_writes_it_down(tmp_path):
+    user = tmp_path / "u-user"
+    user.mkdir()
+    (user / "list_player_play_history").write_bytes(history((A, 300), (B, 100)))
+    played = PlayedPlaylists([user], tmp_path / "played.json")
+    assert played.recent() == [A, B]
+    played.started(B)
+    assert played.recent() == [B, A]
+    assert PlayedPlaylists([user], tmp_path / "played.json").recent() == [B, A]    # and after a restart
+
+
+def test_starting_a_playlist_reorders_the_keys_at_once_but_a_failed_start_does_not(tmp_path):
+    played = PlayedPlaylists([], tmp_path / "played.json")
+    played.started(A)
+    played.started(B)
+    fail = []
+
+    def play(uri):
+        if fail:
+            raise RuntimeError("didn't start")
+    m = Media([], played=played, cli=NS(installed=True, play=play))
+    m._lookup = lambda uri: m._playlists.setdefault(uri, Playlist(uri, uri[-1], None))
+    sources, desktop = Sources(), Desktop(None, m, None, presence=lambda: "here")
+    desktop.attach(sources)
+    order = lambda: [p.uri for p in sources.get("playlists")]
+    sources.refresh("playlists")
+    assert order() == [B, A]
+    desktop.play_playlist(A)
+    assert order() == [A, B]              # no poll in between
+    fail.append(True)
+    with pytest.raises(RuntimeError):
+        desktop.play_playlist(B)
+    sources.refresh("playlists")
+    assert order() == [A, B]
 
 
 def fake_media(played, configured=(), unknown=()):

@@ -1,54 +1,63 @@
 import pytest
 
-from deck.sources.media import Media, MediaState, Playlist
+from deck.sources.media import Media, MediaState
 
 URI = "spotify:playlist:abc"
-PLAYING_OTHER = MediaState(True, True, "Other song", "Someone")
-PAUSED = MediaState(True, False, "Other song", "Someone")
-UNKNOWN = MediaState()                      # what poll() returns when Windows' media session can't be read
 
 
-def media(cover=b"cover", polls=(), clicked=True):
-    """A Media without Windows: playlist cover, a scripted sequence of poll() results, and the on-screen click."""
-    m = Media([URI], start_playlist=lambda uri, c: (m.started.append((uri, c)), clicked)[1],
-              launcher=lambda t: m.launched.append(t), sleep=lambda s: None)
-    m.started, m.launched, m.toggles = [], [], 0
-    seq = list(polls)
-    m.poll = lambda: seq.pop(0) if len(seq) > 1 else seq[0]
-    m.playlist = lambda uri: Playlist(uri, "P", cover)
-    m.toggle = lambda: setattr(m, "toggles", m.toggles + 1)
+class FakeCli:
+    def __init__(self, installed=True, error=None):
+        self.installed, self.error, self.played = installed, error, []
+
+    def play(self, uri):
+        self.played.append(uri)
+        if self.error:
+            raise self.error
+
+
+class FakeApi:
+    def __init__(self, error=None):
+        self.error, self.played = error, []
+
+    def play_context(self, uri):
+        self.played.append(uri)
+        if self.error:
+            raise self.error
+
+
+def media(cli, api=None):
+    m = Media([URI], api, cli=cli, launcher=lambda t: m.launched.append(t))
+    m.launched = []
     return m
 
 
-def test_clicks_play_and_confirms_the_new_playlist_started():
-    m = media(polls=[PLAYING_OTHER, PLAYING_OTHER, MediaState(True, True, "First track", "Band")])
+def test_spotifys_own_tool_starts_playlists_even_when_the_web_api_is_set_up():
+    cli, api = FakeCli(), FakeApi()
+    m = media(cli, api)
     m.play_playlist(URI)
-    assert m.started == [(URI, b"cover")]
+    assert cli.played == [URI] and api.played == [] and m.launched == []
 
 
-def test_raises_when_play_was_pressed_but_nothing_changed():
-    m = media(polls=[PLAYING_OTHER])
+def test_a_playlist_the_tool_cannot_start_fails_the_press():
+    m = media(FakeCli(error=RuntimeError("Spotify didn't start it")))
     with pytest.raises(RuntimeError, match="didn't start"):
         m.play_playlist(URI)
+    assert m.launched == []
 
 
-def test_without_a_cover_it_opens_the_playlist_but_never_clicks():
-    m = media(cover=None, polls=[PAUSED])
-    with pytest.raises(RuntimeError, match="no cover"):
+def test_without_the_tool_the_web_api_starts_it():
+    cli, api = FakeCli(installed=False), FakeApi()
+    m = media(cli, api)
+    m.play_playlist(URI)
+    assert api.played == [URI] and cli.played == [] and m.launched == []
+
+
+@pytest.mark.parametrize("api", [None, FakeApi(error=OSError("offline"))])
+def test_without_either_it_opens_the_playlist_and_says_so(api):
+    m = media(FakeCli(installed=False), api)
+    with pytest.raises(RuntimeError, match="press Play"):
         m.play_playlist(URI)
-    assert m.launched == [URI] and m.started == []
-
-
-def test_already_showing_pause_but_paused_resumes():
-    m = media(polls=[PAUSED], clicked=False)
-    m.play_playlist(URI)
-    assert m.toggles == 1
-
-
-def test_unknown_playback_state_is_not_taken_for_paused():
-    m = media(polls=[UNKNOWN], clicked=False)    # toggling here could pause music that is playing
-    m.play_playlist(URI)
-    assert m.toggles == 0
+    assert m.launched == [URI]
 
 
 def test_a_media_session_call_that_never_answers_is_abandoned(monkeypatch):
