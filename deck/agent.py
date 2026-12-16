@@ -183,6 +183,8 @@ def serve(desktop: Desktop, sources: Sources, conn, stop: threading.Event, chang
         while not stop.is_set() and not peer.closed:
             values = sources.values()
             for name in DATA:
+                if name not in values:     # not configured in deck.toml
+                    continue
                 if name not in sent or values[name] is not sent[name]:
                     peer.notify("state", name, values[name])
                     sent[name] = values[name]

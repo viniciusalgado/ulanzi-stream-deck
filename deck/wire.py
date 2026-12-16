@@ -17,9 +17,10 @@ import json
 from .sources.headphones import HeadphoneState
 from .sources.media import MediaState, Playlist
 from .sources.t3 import Environment, Project, T3State, Thread
+from .sources.volume import VolumeState
 
 TYPES = {cls.__name__: cls for cls in (T3State, Project, Thread, Environment, MediaState, Playlist,
-                                       HeadphoneState)}
+                                       HeadphoneState, VolumeState)}
 DROP = {"Environment": {"cli"}}
 
 

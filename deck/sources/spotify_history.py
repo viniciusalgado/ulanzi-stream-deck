@@ -2,6 +2,8 @@
 
     played = PlayedPlaylists()        # finds the Spotify app's user folders (Store app or classic install)
     played.recent() -> ["spotify:playlist:...", ...]     # newest first
+    played.started(uri)               # the deck just started this one: it's the newest from now on (Spotify writes
+                                      # its own files a few seconds later)
 
 Spotify keeps two small protobuf files per user:
     list_player_play_history   the last ~100 tracks played, each with its context (the playlist) and a time
@@ -16,6 +18,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 from pathlib import Path
 
 from ..paths import STATE_DIR
@@ -117,9 +121,22 @@ class PlayedPlaylists:
         self._dirs = dirs
         self.store = store
         self._known: dict[str, float] | None = None
+        self._lock = threading.Lock()     # polled on one thread, started() on the pressed key's
+
+    def started(self, uri: str) -> None:
+        if not PLAYLIST.match(uri):
+            return
+        with self._lock:
+            known = self._load()
+            known[uri] = max(known.get(uri, 0.0), time.time())
+            self._save(known)
 
     def recent(self) -> list[str]:
         """Every playlist played so far, newest first."""
+        with self._lock:
+            return self._recent()
+
+    def _recent(self) -> list[str]:
         known = self._load()
         seen: dict[str, float] = {}
         for d in (self._dirs if self._dirs is not None else user_dirs()):

@@ -141,27 +141,14 @@ def focus_window(exe_path: str) -> bool:
     raise RuntimeError("Windows didn't let the deck bring the window to the front")
 
 
-def foreground() -> int:
-    return user32.GetForegroundWindow()
-
-
 def is_foreground(exe_path: str) -> bool:
     """Is that program's main window the one in front right now (so keys pressed now go to it)?"""
     hwnd = _window_for_exe(exe_path)
     return bool(hwnd) and user32.GetForegroundWindow() == hwnd
 
 
-def give_back_focus(hwnd: int) -> None:
-    """Return the foreground to a window we took it from (best effort)."""
-    if not hwnd or not user32.IsWindow(hwnd):
-        return
-    evs = _key_events([VK["alt"]])
-    user32.SendInput(len(evs), (INPUT * len(evs))(*evs), ctypes.sizeof(INPUT))
-    user32.SetForegroundWindow(hwnd)
-
-
 def dpi_aware() -> None:
-    """Work in physical pixels on every monitor, so screenshots and mouse positions line up at any scaling."""
+    """Work in physical pixels on every monitor, so screen positions line up at any scaling."""
     try:
         user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))   # PER_MONITOR_AWARE_V2
     except Exception:

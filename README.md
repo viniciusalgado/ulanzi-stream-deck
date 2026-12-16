@@ -54,7 +54,7 @@ Code only reaches Program Files through `deck deploy`: never edit files there.
 | headphones back to this PC | Fun key 5: tap = reconnect / re-take playback, hold 1.5 s = drop and reconnect; or `python -m deck headphones reclaim` |
 | preheat for a filament change | 3D Print key 7 with a configured switch, or key 6 without one. Heats the idle hotend to 200 °C and beeps when ready |
 | switch printer power | With a configured switch, tap 3D Print key 8 to power on without heating. When idle and powered on, hold for 2 s to turn off the heaters, cool to 50 °C, and cut power |
-| playlist keys start playback (Premium) | see `deck/sources/spotify.py`, then `python -m deck spotify-login <client id>` |
+| playlist keys only open the playlist | update the Spotify app: the keys start playlists with the `spotify_cli.exe` it comes with. For an app without it (Premium): see `deck/sources/spotify.py`, then `python -m deck spotify-login <client id>` |
 | back to the Ulanzi app | `.venv\Scripts\python -m deck undeploy` (administrator) |
 | tests | `.venv\Scripts\python -m pytest -q` |
 
@@ -100,6 +100,8 @@ Agents (and people) changing the layout or adding widgets: see [AGENTS.md](AGENT
 | `deck/sources/kvm.py` | monitors over DDC/CI + the ESP32 that presses the UGREEN button |
 | `deck/sources/printer.py` | Moonraker status, webcam, pause/resume/cancel |
 | `deck/sources/media.py` | Windows media session (now playing, transport) and playlist covers |
+| `deck/sources/spotify_cli.py` | starts playlists with the Spotify app's own command-line tool |
+| `deck/sources/volume.py` | the default output's volume, shown on the now-playing key while it changes |
 | `deck/sources/headphones.py` | Bluetooth headphones: connected?, battery, Windows' own reconnect call |
 | `deck.toml` | your layout and every machine- or taste-specific value (git-ignored; start from `deck.example.toml`) |
 

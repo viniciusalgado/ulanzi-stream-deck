@@ -30,11 +30,12 @@ from .sources.media import Media, MediaState
 from .sources.spotify import SpotifyApi
 from .sources.spotify_history import PlayedPlaylists
 from .sources.t3 import T3, T3State, environments_from_config
+from .sources.volume import POLL_S, Volume, VolumeState
 
 log = logging.getLogger(__name__)
 
 PRESENCES = ("here", "locked", "away", "signed_out")
-DATA = ("t3", "media", "playlists", "headphones")   # Snapshot fields the desktop provides
+DATA = ("t3", "media", "playlists", "volume", "headphones")   # Snapshot fields the desktop provides
 ALLOWED = {"here": {"input", "session"}, "locked": {"session"}, "away": set(), "signed_out": set()}
 
 
@@ -56,16 +57,18 @@ def usable(fn: Callable, presence: str) -> bool:
 
 def initial_values(envs) -> dict:
     """What DATA holds before the desktop has said anything (and again after the agent goes away)."""
-    return {"t3": T3State(envs=tuple(envs)), "media": MediaState(), "playlists": (), "headphones": HeadphoneState()}
+    return {"t3": T3State(envs=tuple(envs)), "media": MediaState(), "playlists": (),
+            "volume": VolumeState(), "headphones": HeadphoneState()}
 
 
 class Desktop:
     def __init__(self, t3: T3 | None, media: Media | None, headphones: Headphones | None, *,
-                 launcher=winutil.launch, keys=winutil.hotkey,
+                 volume: Volume | None = None, launcher=winutil.launch, keys=winutil.hotkey,
                  presence: Callable[[], str] = winsession.presence_here):
         self.t3 = t3
         self.media = media
         self.headphones = headphones
+        self.volume = volume
         self._launch = launcher
         self._keys = keys
         self._presence = presence
@@ -80,7 +83,7 @@ class Desktop:
             played = PlayedPlaylists() if cfg["media"].get("played", False) else None
             media = Media(cfg["media"].get("playlists", []), SpotifyApi.load(), played)
         headphones = Headphones(cfg["headphones"].get("name", "WH-1000XM5")) if "headphones" in cfg else None
-        return cls(t3, media, headphones)
+        return cls(t3, media, headphones, volume=Volume() if "media" in cfg else None)
 
     def attach(self, sources) -> None:
         initial = initial_values(self.t3.envs if self.t3 else ())
@@ -88,7 +91,9 @@ class Desktop:
             sources.add("t3", self.t3.poll, every=2.0, initial=initial["t3"])
         if self.media is not None:
             sources.add("media", self.media.poll, every=1.0, initial=initial["media"])
-            sources.add("playlists", self.media.shelf, every=30.0, initial=initial["playlists"])
+            sources.add("playlists", self.media.shelf, every=10.0, initial=initial["playlists"])
+        if self.volume is not None:
+            sources.add("volume", self.volume.poll, every=POLL_S, initial=initial["volume"])
         if self.headphones is not None:
             sources.add("headphones", self.headphones.poll, every=3.0, initial=initial["headphones"])
         sources.add("desktop", self._presence, every=2.0, initial="here")
@@ -139,6 +144,7 @@ class Desktop:
     @requires("input")
     def play_playlist(self, uri: str) -> None:
         self.media.play_playlist(uri)
+        self._refresh("playlists")           # it's the latest played now: reorder the keys
 
     @requires("session")
     def media_toggle(self) -> None:
