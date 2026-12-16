@@ -101,6 +101,7 @@ Agents (and people) changing the layout or adding widgets: see [AGENTS.md](AGENT
 | `deck/sources/printer.py` | Moonraker status, webcam, pause/resume/cancel |
 | `deck/sources/media.py` | Windows media session (now playing, transport) and playlist covers |
 | `deck/sources/spotify_cli.py` | starts playlists with the Spotify app's own command-line tool |
+| `deck/sources/volume.py` | the default output's volume, shown on the now-playing key while it changes |
 | `deck/sources/headphones.py` | Bluetooth headphones: connected?, battery, Windows' own reconnect call |
 | `deck.toml` | your layout and every machine- or taste-specific value (git-ignored; start from `deck.example.toml`) |
 

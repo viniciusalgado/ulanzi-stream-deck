@@ -4,6 +4,7 @@ from deck import wire
 from deck.sources.headphones import HeadphoneState
 from deck.sources.media import MediaState, Playlist
 from deck.sources.t3 import Environment, Project, T3State, Thread
+from deck.sources.volume import VolumeState
 
 ENV = Environment("pc", "This PC", "http://127.0.0.1:3773", ("t3.cmd", "--x"), primary=True)
 PROJ = Project("p", "pc", "e", "3d", r"C:\x\3d", "mono:3D:#fff", 5.0)
@@ -13,7 +14,7 @@ STATE = T3State({"pc": True}, (PROJ,), (Thread("t", "e", PROJ, "Gearbox", "worki
 @pytest.mark.parametrize("value", [
     None, True, 3, 2.5, "x", b"\x00\xffjpeg", (1, "a"), [1, (2,)], {"a": {"b": (1,)}},
     MediaState(True, True, "Song", "Artist", b"art", "Spotify"), (Playlist("spotify:x", "X", None),),
-    HeadphoneState(True, False, 40),
+    HeadphoneState(True, False, 40), VolumeState(45, True, True),
 ])
 def test_values_round_trip(value):
     assert wire.loads(wire.dumps(value)) == value

@@ -6,15 +6,18 @@
     spotify_app = 'shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify'   # opened when nothing plays
 
 Sources (polled by the desktop: deck.desktop): media (MediaState), playlists (title + cover of each: with
-`played`, the played ones newest first, then the configured ones; see deck.sources.spotify_history).
+`played`, the played ones newest first, then the configured ones; see deck.sources.spotify_history), volume
+(VolumeState: the default output's).
 Actions: media.toggle, media.next, media.prev, media.play_playlist(uri)
 Widgets: media.now_playing, media.prev, media.next, media.playlists (several slots; `all = true`: its last slot
 opens the playlist screen). Screen: media.all_playlists (every playlist, paged). Badge: media (playing).
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ..keys import Do, Go, Key, View, paged
-from ..render import GREEN, MUTED, AppTile, ArtTile
+from ..render import GREEN, MUTED, AppTile, ArtTile, VolumeBar
 from ..sources.media import MediaState
 from ..widgets import Option
 
@@ -32,10 +35,15 @@ def setup(s) -> None:
                   doc="start a Spotify playlist")
     w = s.widgets
 
-    @w.widget("media.now_playing", needs=("media",),
+    @w.widget("media.now_playing", needs=("media", "volume"),
               options=(Option("app", str, s.section.get("spotify_app", "spotify:"), "opened when nothing plays"),),
-              doc="cover, title and play / pause; opens the music app when nothing plays")
+              doc="cover, title and play / pause, and the volume while it changes; opens the music app when "
+                  "nothing plays")
     def now_playing(ctx):
+        key, v = now_playing_key(ctx), ctx.snap.volume
+        return replace(key, tile=VolumeBar(key.tile, v.level, v.muted)) if v is not None and v.showing else key
+
+    def now_playing_key(ctx):
         m = ctx.snap.media or MediaState()
         if m.available:
             return Key(ArtTile(m.art, m.title or "Playing", m.artist,

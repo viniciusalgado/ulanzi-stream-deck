@@ -95,6 +95,14 @@ class SwitchTile:
 
 
 @dataclass(frozen=True)
+class VolumeBar:
+    """The volume over any tile while it changes: a vertical bar that grows and shrinks, and the number."""
+    tile: object
+    level: int           # 0-100
+    muted: bool = False
+
+
+@dataclass(frozen=True)
 class Flashed:
     """Feedback drawn over any tile while its action runs (busy) and just after (ok / fail), or while a long
     press fills up toward its action (charge: a ring at `progress` with `label`)."""
@@ -107,7 +115,9 @@ class Flashed:
 @functools.lru_cache(maxsize=256)
 def render(tile) -> bytes:
     img = _draw(tile).convert("RGB")
-    base = tile.tile if isinstance(tile, Flashed) else tile
+    base = tile
+    while isinstance(base, (Flashed, VolumeBar)):
+        base = base.tile
     if isinstance(base, ArtTile) and base.art:
         # photos (covers, webcam) as a 96-colour palette: about a quarter of the bytes, same look on a 2" key
         img = img.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
@@ -121,6 +131,8 @@ def _draw(tile) -> Image.Image:
         if tile.kind == "charge":
             return _charge(_draw(tile.tile), tile.progress, tile.label)
         return _flash(_draw(tile.tile), tile.kind)
+    if isinstance(tile, VolumeBar):
+        return _volume(_draw(tile.tile), tile.level, tile.muted)
     fn = {Blank: _blank, AppTile: _app, ArtTile: _art, ThreadTile: _thread, InfoTile: _info,
           SwitchTile: _switch}[type(tile)]
     return fn(tile)
@@ -363,6 +375,27 @@ def _flash(img: Image.Image, kind: str) -> Image.Image:
         d.line((cx - 8, cy + 8, cx + 8, cy - 8), fill="#111318", width=5)
     else:  # hold
         d.text((cx, cy), "…", font=fonts.get("bold", 26), fill="#111318", anchor="mm")
+    return img
+
+
+def _volume(img: Image.Image, level: int, muted: bool) -> Image.Image:
+    """The tile dimmed, with the bar along its right edge and the speaker and number beside it."""
+    level = max(0, min(100, level))
+    img = Image.blend(img.convert("RGBA"), Image.new("RGBA", img.size, "#0b0c0f"), 0.84)
+    d = ImageDraw.Draw(img)
+    w, h = img.size
+    color = MUTED if muted else FG
+    x0, y0, x1, y1 = w - 50, 16, w - 16, h - 16
+    d.rounded_rectangle((x0, y0, x1, y1), 12, fill=FAINT)
+    fill = round((y1 - y0) * level / 100)
+    if fill:     # cut from a full bar, so the bottom stays round at any level
+        full = Image.new("RGBA", img.size)
+        ImageDraw.Draw(full).rounded_rectangle((x0, y0, x1, y1), 12, fill=color)
+        top = y1 - fill
+        img.alpha_composite(full.crop((0, top, w, h)), (0, top))
+    cx = x0 // 2
+    _paste_icon(img, "lucide:volume-x" if muted or level == 0 else "lucide:volume-2", 48, (cx, 64), color)
+    d.text((cx, 126), str(level), font=fonts.get("bold", 56), fill=color, anchor="mm")
     return img
 
 

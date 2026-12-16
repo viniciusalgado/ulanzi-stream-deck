@@ -176,3 +176,12 @@ def test_remote_and_local_desktops_offer_the_same_actions_with_the_same_marks():
         assert local.requires == remote.requires == level
     assert usable(Desktop.media_toggle, "locked") and not usable(Desktop.launch, "locked")
     assert not usable(Desktop.media_toggle, "signed_out") and usable(lambda: None, "signed_out")
+
+
+def test_the_agent_serves_a_desktop_without_every_part_configured():
+    s = Session()
+    try:
+        assert "volume" not in s.agent_sources.values()      # this desktop has none
+        assert wait_for(lambda: s.value("headphones") == HeadphoneState(True, True, 80))
+    finally:
+        s.close()
